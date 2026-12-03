@@ -295,7 +295,7 @@ async function report(ok, message) {
 
   if (config.runsInApp) {
     await show('校园网', message);
-  } else if (!ok || (operation === 'login' && successNotificationEnabled())) {
+  } else if (!ok || (operation === 'login' && submitted && successNotificationEnabled())) {
     const n = new Notification();
     n.title = '校园网';
     n.body = ok ? '连接成功' : message;
