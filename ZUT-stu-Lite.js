@@ -10,6 +10,7 @@ const KEY = 'zut-campus-scriptable-lite-v1';
 const PORTAL_KEY = KEY + '.portal';
 const PROFILES_KEY = KEY + '.profiles';
 const AUTO_KEY = KEY + '.auto';
+const SUCCESS_NOTIFICATION_KEY = KEY + '.successNotification';
 const LOCK_KEY = KEY + '.lock';
 const COOLDOWN_KEY = KEY + '.cooldown';
 const LOG_KEY = KEY + '.runLog';
@@ -141,6 +142,7 @@ async function tutorial() {
 
 let lockToken = '';
 function autoProfile() { try { return Keychain.get(AUTO_KEY) === '1'; } catch (_) { return false; } }
+function successNotificationEnabled() { try { return Keychain.get(SUCCESS_NOTIFICATION_KEY) !== '0'; } catch (_) { return true; } }
 
 function acquireLock() {
   try { const old = JSON.parse(Keychain.get(LOCK_KEY)); if (Date.now() - old.time < 60000) return false; } catch (_) {}
@@ -160,11 +162,22 @@ async function checkNetwork(p) {
   return '';
 }
 async function configureAuto() {
-  const a = new Alert(); a.title = '自动连接';
-  a.addAction(autoProfile() ? '关闭' : '开启'); a.addCancelAction('返回');
-  if (await a.presentAlert() !== 0) return;
-  if (!autoProfile() && !readProfiles().accounts[0]) { await show('提示','请先添加账号'); return; }
-  Keychain.set(AUTO_KEY, autoProfile() ? '0' : '1');
+  while (true) {
+    const autoEnabled = autoProfile();
+    const notifyEnabled = successNotificationEnabled();
+    const a = new Alert(); a.title = '自动连接设置';
+    a.message = '自动连接' + (autoEnabled ? '已开启' : '未开启') + '\n连接成功通知' + (notifyEnabled ? '已开启' : '已关闭');
+    a.addAction(autoEnabled ? '关闭自动连接' : '开启自动连接');
+    a.addAction(notifyEnabled ? '关闭连接成功通知' : '开启连接成功通知');
+    a.addCancelAction('返回');
+    const i = await a.presentAlert();
+    if (i === 0) {
+      if (!autoEnabled && !readProfiles().accounts[0]) { await show('提示','请先添加账号'); continue; }
+      Keychain.set(AUTO_KEY, autoEnabled ? '0' : '1');
+    } else if (i === 1) {
+      Keychain.set(SUCCESS_NOTIFICATION_KEY, notifyEnabled ? '0' : '1');
+    } else return;
+  }
 }
 
 async function resetRuntime() {
@@ -210,7 +223,7 @@ async function resetAllConfiguration() {
   if (await a.presentAlert() !== 0) return false;
   if (!acquireLock()) { await show('无法初始化', '有认证任务正在运行，请稍后重试。'); return false; }
   try {
-    for (const k of [AUTO_KEY, PROFILES_KEY, PORTAL_KEY, COOLDOWN_KEY, LOG_KEY, STATS_KEY, CONSENT_KEY]) {
+    for (const k of [AUTO_KEY, SUCCESS_NOTIFICATION_KEY, PROFILES_KEY, PORTAL_KEY, COOLDOWN_KEY, LOG_KEY, STATS_KEY, CONSENT_KEY]) {
       if (Keychain.contains(k)) Keychain.remove(k);
     }
   } finally { releaseLock(); }
@@ -282,7 +295,7 @@ async function report(ok, message) {
 
   if (config.runsInApp) {
     await show('校园网', message);
-  } else if (!ok || operation === 'login') {
+  } else if (!ok || (operation === 'login' && successNotificationEnabled())) {
     const n = new Notification();
     n.title = '校园网';
     n.body = ok ? '连接成功' : message;
