@@ -282,10 +282,10 @@ async function report(ok, message) {
 
   if (config.runsInApp) {
     await show('校园网', message);
-  } else if (!ok) {
+  } else if (!ok || operation === 'login') {
     const n = new Notification();
     n.title = '校园网';
-    n.body = message;
+    n.body = ok ? '连接成功' : message;
     try {
       await n.schedule();
     } catch (_) {}
